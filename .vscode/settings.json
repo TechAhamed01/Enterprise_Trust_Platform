@@ -1,0 +1,14 @@
+{
+  "files.watcherExclude": {
+    "**/fabric-samples/**": true,
+    "**/venv/**": true,
+    "**/.git/**": true
+  },
+  "search.exclude": {
+    "**/fabric-samples": true,
+    "**/venv": true
+  },
+  "git.ignoredRepositories": [
+    "fabric-samples"
+  ]
+}

@@ -1,0 +1,39 @@
+# Python Virtual Environments & Packages
+venv/
+env/
+ENV/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Byte-compiled / optimized / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment Variables & Secrets
+.env
+*.log
+
+# Large Binaries, Installers & Archives
+*.tar.gz
+*.tgz
+*.zip
+*.exe
+go1.21.6.linux-amd64.tar.gz
+
+# External Test Repositories & Submodules
+fabric-samples/
+
+# Docker Local Volume Data
+pg_data/
+redis_data/
+
+# OS-generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
