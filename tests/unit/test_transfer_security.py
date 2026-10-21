@@ -25,19 +25,19 @@ def mock_env():
     mock_db = MagicMock()
     mock_conn = MagicMock()
     mock_cur = MagicMock()
-    
+
     mock_db.get_connection.return_value = mock_conn
     mock_conn.cursor.return_value.__enter__.return_value = mock_cur
-    
+
     mock_audit = MagicMock()
     mock_auth = MagicMock()
-    
+
     controller = AccountController(
         db_adapter=mock_db,
         audit_logger=mock_audit,
         auth_controller=mock_auth
     )
-    
+
     return {
         "controller": controller,
         "db": mock_db,
@@ -50,10 +50,10 @@ def mock_env():
 def test_sec_tx_01_missing_session_rejected(mock_env):
     """SEC-TX-01: Calling transfer_funds with session=None raises PermissionError with 0 DB queries."""
     controller = mock_env["controller"]
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=None)
-    
+
     assert "Unauthenticated transfer attempt" in str(exc_info.value)
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -61,16 +61,16 @@ def test_sec_tx_02_invalid_session_rejected(mock_env):
     """SEC-TX-02: Calling transfer_funds with unfindable session raises PermissionError with 0 DB transactions."""
     controller = mock_env["controller"]
     mock_env["auth"].validate_session.return_value = (False, None, "Session not found.")
-    
+
     dummy_session = SessionData(
         session_id="SESS-INVALID-UUID", user_id="u1", username="attacker",
         role_id="R1", role_name="Customer", permissions=[],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=dummy_session)
-    
+
     assert "Session invalid or expired" in str(exc_info.value)
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -78,16 +78,16 @@ def test_sec_tx_03_expired_session_rejected(mock_env):
     """SEC-TX-03: Calling transfer_funds with expired session raises PermissionError."""
     controller = mock_env["controller"]
     mock_env["auth"].validate_session.return_value = (False, None, "Session has expired. Please log in again.")
-    
+
     expired_session = SessionData(
         session_id="SESS-EXPIRED", user_id="u1", username="alice",
         role_id="R1", role_name="Customer", permissions=[],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=expired_session)
-    
+
     assert "Session has expired" in str(exc_info.value)
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -95,16 +95,16 @@ def test_sec_tx_04_revoked_session_rejected(mock_env):
     """SEC-TX-04: Calling transfer_funds with revoked or logged-out session raises PermissionError."""
     controller = mock_env["controller"]
     mock_env["auth"].validate_session.return_value = (False, None, "Session has been revoked.")
-    
+
     revoked_session = SessionData(
         session_id="SESS-REVOKED", user_id="u1", username="alice",
         role_id="R1", role_name="Customer", permissions=[],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=revoked_session)
-    
+
     assert "Session has been revoked" in str(exc_info.value)
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -112,16 +112,16 @@ def test_sec_tx_05_suspended_user_rejected(mock_env):
     """SEC-TX-05: Calling transfer_funds with session of suspended user raises PermissionError."""
     controller = mock_env["controller"]
     mock_env["auth"].validate_session.return_value = (False, None, "User account is suspended.")
-    
+
     suspended_session = SessionData(
         session_id="SESS-SUSPENDED", user_id="u1", username="david_flagged",
         role_id="R1", role_name="Customer", permissions=[],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=suspended_session)
-    
+
     assert "User account is suspended" in str(exc_info.value)
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -130,23 +130,23 @@ def test_sec_tx_06_non_owner_customer_rejected_and_rolled_back(mock_env):
     controller = mock_env["controller"]
     cur = mock_env["cur"]
     conn = mock_env["conn"]
-    
+
     alice_session = SessionData(
         session_id="SESS-VALID-ALICE", user_id="uuid-alice", username="alice",
         role_id="R1", role_name="Customer", permissions=["transfer:create:own"],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
     mock_env["auth"].validate_session.return_value = (True, alice_session, "Session active.")
-    
+
     # Source account ACC2045 is owned by Bob (uuid-bob)
     cur.fetchall.return_value = [
         ('ACC2045', Decimal('5000.0000'), 'uuid-bob'),
         ('ACC1023', Decimal('1000.0000'), 'uuid-alice')
     ]
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC2045", "ACC1023", Decimal('100.00'), session=alice_session)
-    
+
     assert "does not own source account" in str(exc_info.value)
     assert conn.rollback.called
     assert conn.commit.call_count == 0
@@ -157,23 +157,23 @@ def test_sec_tx_07_admin_cross_account_strictly_denied(mock_env):
     controller = mock_env["controller"]
     cur = mock_env["cur"]
     conn = mock_env["conn"]
-    
+
     admin_session = SessionData(
         session_id="SESS-VALID-ADMIN", user_id="uuid-admin", username="admin",
         role_id="ROLE_ADMIN", role_name="Administrator", permissions=["admin:all"],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
     mock_env["auth"].validate_session.return_value = (True, admin_session, "Session active.")
-    
+
     # Source account ACC1023 is owned by Alice
     cur.fetchall.return_value = [
         ('ACC1023', Decimal('1300.0000'), 'uuid-alice'),
         ('ACC2045', Decimal('9100.0000'), 'uuid-bob')
     ]
-    
+
     with pytest.raises(PermissionError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('50.00'), session=admin_session)
-    
+
     assert "does not own source account" in str(exc_info.value)
     assert conn.rollback.called
     assert conn.commit.call_count == 0
@@ -185,26 +185,26 @@ def test_sec_tx_08_valid_owner_invokes_audit_with_real_session_id(mock_env):
     cur = mock_env["cur"]
     conn = mock_env["conn"]
     audit = mock_env["audit"]
-    
+
     alice_session = SessionData(
         session_id="SESS-AUTHENTIC-TOKEN-9988", user_id="uuid-alice", username="alice",
         role_id="R1", role_name="Customer", permissions=["transfer:create:own"],
         ip_address="192.168.1.100", login_time=datetime.now(timezone.utc)
     )
     mock_env["auth"].validate_session.return_value = (True, alice_session, "Session active.")
-    
+
     cur.fetchall.return_value = [
         ('ACC1023', Decimal('1300.0000'), 'uuid-alice'),
         ('ACC2045', Decimal('9100.0000'), 'uuid-bob')
     ]
-    
+
     tx_id = controller.transfer_funds("ACC1023", "ACC2045", Decimal('300.00'), session=alice_session)
-    
+
     assert tx_id.startswith("TX-")
     assert len(tx_id) == 35  # TX- + 32 hex chars (128-bit collision-resistant UUID)
     assert conn.commit.called
     assert conn.close.called
-    
+
     # Verify audit logger was called 3 times with the REAL session ID and exact string representation (no float)
     assert audit.log_event.call_count == 3
     for call_item in audit.log_event.call_args_list:
@@ -241,23 +241,23 @@ def test_sec_tx_09_insufficient_funds_triggers_rollback(mock_env):
     controller = mock_env["controller"]
     cur = mock_env["cur"]
     conn = mock_env["conn"]
-    
+
     alice_session = SessionData(
         session_id="SESS-ALICE", user_id="uuid-alice", username="alice",
         role_id="R1", role_name="Customer", permissions=["transfer:create:own"],
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
     mock_env["auth"].validate_session.return_value = (True, alice_session, "Session active.")
-    
+
     # Balance is only 50.0000
     cur.fetchall.return_value = [
         ('ACC1023', Decimal('50.0000'), 'uuid-alice'),
         ('ACC2045', Decimal('9100.0000'), 'uuid-bob')
     ]
-    
+
     with pytest.raises(ValueError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC2045", Decimal('100.00'), session=alice_session)
-    
+
     assert "Insufficient funds" in str(exc_info.value)
     assert conn.rollback.called
     assert conn.commit.call_count == 0
@@ -276,18 +276,18 @@ def test_sec_tx_10_mock_adapter_isolation_verified(mock_env):
         ip_address="127.0.0.1", login_time=datetime.now(timezone.utc)
     )
     mock_env["auth"].validate_session.return_value = (True, alice_session, "Session active.")
-    
+
     # 1. Verify invalid amounts rejected without opening connection
     invalid_amounts = [Decimal('-10.00'), Decimal('0'), Decimal('NaN'), Decimal('Infinity'), "not-a-number"]
     for inv in invalid_amounts:
         with pytest.raises(ValueError):
             controller.transfer_funds("ACC1023", "ACC2045", inv, session=alice_session)
-    
+
     # 2. Verify identical source/dest rejected without opening connection
     with pytest.raises(ValueError) as exc_info:
         controller.transfer_funds("ACC1023", "ACC1023", Decimal('10.00'), session=alice_session)
     assert "distinct" in str(exc_info.value)
-    
+
     # 3. Assert zero real connections were opened
     assert mock_env["db"].get_connection.call_count == 0
 
@@ -674,10 +674,10 @@ def test_sec_tx_20_transfer_view_rejects_non_finite_and_malformed_amounts():
 
         with patch("app.ui.views.transfer_view.DatabaseAdapter"), \
              patch("app.ui.views.transfer_view.AccountController") as MockAccountController:
-            
+
             mock_ctrl = MockAccountController.return_value
             view = TransferView(root, session=alice_session)
-            
+
             # Setup account selections in dropdowns
             view.cb_from["values"] = ["ACC1023 (TrustBank - $1,000.00)"]
             view.cb_from.current(0)
@@ -714,5 +714,4 @@ def test_sec_tx_20_transfer_view_rejects_non_finite_and_malformed_amounts():
             root.destroy()
         except Exception:
             pass
-
 
