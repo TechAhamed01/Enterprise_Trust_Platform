@@ -5,6 +5,7 @@ Integrates with AccountController for internal bank transfers, balance updates, 
 
 import tkinter as tk
 from tkinter import ttk, messagebox
+from decimal import Decimal, InvalidOperation
 from typing import Optional, Callable
 from psycopg2.extras import RealDictCursor
 
@@ -189,15 +190,18 @@ class TransferView(BaseView):
             return
 
         try:
-            amount = float(self.ent_amount.get().strip())
-            if amount <= 0:
+            amount_str = self.ent_amount.get().strip()
+            amount = Decimal(amount_str)
+            if not amount.is_finite():
+                raise ValueError("Amount must be a finite number.")
+            if amount <= Decimal('0'):
                 raise ValueError("Amount must be greater than zero.")
-        except ValueError as e:
+        except (ValueError, InvalidOperation) as e:
             messagebox.showerror("Invalid Amount", str(e))
             return
 
         try:
-            tx_id = self.controller.transfer_funds(from_acc_id, to_acc_id, amount)
+            tx_id = self.controller.transfer_funds(from_acc_id, to_acc_id, amount, session=self.session)
             self.lbl_status.config(
                 text=f"✅ Transfer of ${amount:,.2f} completed! Reference ID: {tx_id}",
                 fg=Theme.SUCCESS
