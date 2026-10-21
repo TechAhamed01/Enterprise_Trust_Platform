@@ -52,3 +52,26 @@ def test_ecdsa_altered_key_fails():
     # Verify with wrong public key
     is_valid = CryptoSigner.verify_signature(wrong_pub_key, signature, digest)
     assert is_valid is False
+
+def test_key_persistence_roundtrip(tmp_path):
+    priv_file = str(tmp_path / "test_private.pem")
+    pub_file = str(tmp_path / "test_public.pem")
+    
+    # First call: generates and saves keys
+    priv_pem, pub_pem = CryptoSigner.get_or_create_key_pair(priv_file, pub_file)
+    assert os.path.exists(priv_file)
+    assert os.path.exists(pub_file)
+    assert len(priv_pem) > 0
+    assert len(pub_pem) > 0
+    
+    # Second call: loads identical existing keys from disk
+    priv_pem2, pub_pem2 = CryptoSigner.get_or_create_key_pair(priv_file, pub_file)
+    assert priv_pem == priv_pem2
+    assert pub_pem == pub_pem2
+    
+    # Verify loaded keys can sign and verify
+    priv_key = CryptoSigner.load_private_key(priv_pem2)
+    pub_key = CryptoSigner.load_public_key(pub_pem2)
+    digest = Hasher.hash_sha256("persistence_test")
+    sig = CryptoSigner.sign_digest(priv_key, digest)
+    assert CryptoSigner.verify_signature(pub_key, sig, digest) is True

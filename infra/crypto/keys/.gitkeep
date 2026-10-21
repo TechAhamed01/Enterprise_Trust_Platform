@@ -1,0 +1,2 @@
+# This file ensures the infra/crypto/keys directory is tracked by git.
+# All *.pem and *.key files in this directory are ignored via .gitignore.

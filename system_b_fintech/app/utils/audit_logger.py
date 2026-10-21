@@ -16,8 +16,12 @@ class AuditLogger:
     def __init__(self):
         self.db = DatabaseAdapter()
         
-        # In a real enterprise app, keys are loaded from HSM/KMS. Here we generate for System B PoC.
-        priv, pub = CryptoSigner.generate_key_pair()
+        # Load or initialize persistent SECP256k1 key pair for System B
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../"))
+        priv_key_path = os.path.join(project_root, "infra", "crypto", "keys", "system_b_private.pem")
+        pub_key_path = os.path.join(project_root, "infra", "crypto", "keys", "system_b_public.pem")
+        priv, pub = CryptoSigner.get_or_create_key_pair(priv_key_path, pub_key_path)
+        
         self.interceptor = DBInterceptor(
             db_adapter=self.db,
             private_key_pem=priv,

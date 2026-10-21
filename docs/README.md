@@ -1,8 +1,13 @@
 # Enterprise Trust Platform (ETP): Mentor Presentation & Practical Demonstration Guide
 
 > **Project Scope:** Zero-Trust Cryptographic Ledger & Anti-Tamper Security Core for FinTech Banking  
-> **Status:** Phases 1 through 14 Completed & Verified (Ready for Phase 15)  
+> **Status:** Phases 1 through 14 Completed & Verified | Phase 15 Subphases 15.1 – 15.5 Completed & Verified  
 > **Author:** Antigravity Engineering Team  
+
+> [!IMPORTANT]
+> ### 📖 Phase 15 FinTech Application Manual Testing Guide
+> For complete step-by-step instructions on running the multi-role FinTech desktop terminal, testing persona authentication (`alice`, `bob`, `charlie`, `david_flagged`, `ops_sarah`, `analyst`, `admin`), verifying role-based navigation, executing automated test suites, and running safe read-only database queries, see the dedicated manual:  
+> ➔ **[docs/PHASE15_MANUAL_TESTING_GUIDE.md](file:///c:/Enterprise-Trust-Platform/docs/PHASE15_MANUAL_TESTING_GUIDE.md)**
 
 ---
 
@@ -75,6 +80,11 @@ The **Enterprise Trust Platform (ETP)** enforces a **mathematically verifiable, 
 | **Phase 12** | **Independent Database Monitoring Agent** | Autonomous background daemon (`scripts/run_db_monitor.py`). Continuously compares raw database balances with the last cryptographically trusted audit state. |
 | **Phase 13** | **Security Alert Engine & Incident Management** | System A incident tracking subsystem (`alert_engine.py`). Monitor daemon sends detected discrepancies via `POST /api/v1/incidents`. Full forensic evidence is recorded. |
 | **Phase 14** | **System A Security Operations Center (SOC) Admin Dashboard** | Desktop Tkinter SOC GUI (`admin_dashboard.py`). Polls System A every 3 seconds, displays active tamper alerts, and visualizes live JSON forensic diffs (trusted vs compromised state). |
+| **Phase 15.1** | **Audit Reconciliation & SECP256k1 Key Management** | Fixed interceptor constructor contracts, established persistent SECP256k1 keys in `infra/crypto/keys/`, and updated `.gitignore` to prevent credential exposure. |
+| **Phase 15.2** | **Schema Migration, Performance Indexes & Audit Hardening** | Applied non-destructive migration `03_phase15_schema_enhancements.sql`: added `budgets`, `support_tickets`, `fraud_alerts`, 19 B-Tree performance indexes, and revoked `UPDATE/DELETE/TRUNCATE` on `audit_logs` for `etp_app_user`. |
+| **Phase 15.3** | **PBKDF2 Password Security & Session Controller** | Implemented versioned PBKDF2-HMAC-SHA256 password hashing (600,000 iterations, 16-byte random salt), full session lifecycle controller (`auth_controller.py`), role authorization, and customer ownership boundaries. |
+| **Phase 15.4** | **Repeatable Synthetic Seed Engine** | Created idempotent seed engine (`scripts/seed_fintech_data.py`) populating all 16 FinTech module entities, fail-fast production environment guard, and role-tiered credential separation. |
+| **Phase 15.5** | **Professional FinTech Desktop Shell & Navigation Framework** | Unified Catppuccin dark desktop terminal (`main_window.py` & `theme.py`), integrated `LoginView` with persona selector, dynamic role navigation (Customer, Ops, Compliance, Admin), live account dashboards, and internal transfer engine. |
 
 ---
 
@@ -138,7 +148,7 @@ cd c:\Enterprise-Trust-Platform
 
 ---
 
-### Step 4: Launch System B FinTech Banking GUI (Terminal 3)
+### Step 4: Launch System B FinTech Desktop Terminal (Terminal 3)
 In a third terminal:
 
 ```powershell
@@ -146,9 +156,17 @@ cd c:\Enterprise-Trust-Platform
 .\venv\Scripts\python system_b_fintech\app\main.py
 ```
 *What this shows your mentor:*
-- The **FinTech Banking Client** desktop window opens.
-- Demonstrate opening an account or depositing funds (e.g., Account `ACC-88358485`, deposit `$5,000.00`).
-- Explain: *"When I click Deposit, the Python SDK interceptor computes an RFC 8785 canonical hash and ECDSA SECP256k1 signature, commits the state proof to Hyperledger Fabric, and caches it in Redis."*
+- The modern **TrustBank FinTech Desktop Terminal** (1180x760 dark-themed interface) opens.
+- The unauthenticated state displays the `LoginView` with a **Development Persona Selector** dropdown supporting 7 synthetic test personas:
+  - `alice` / `bob` / `charlie` / `david_flagged` (Customer tier)
+  - `ops_sarah` (Operations tier)
+  - `analyst` (Compliance tier)
+  - `admin` (Administrator tier)
+- Selecting a persona automatically pre-fills the credentials. Clicking **Sign In to Terminal** transitions to the role-specific workspace:
+  - **Customer Dashboard:** Displays personalized greeting, live database account balances (`SAVINGS ACC1023`: $1,300.00; `CURRENT ACC1024`: $25,000.00; `WALLET`: $450.00), and quick-action shortcuts.
+  - **Internal Transfers:** Interactive P2P transfer engine with auto-populated source accounts, recipient selector, and atomic transfer execution generating cryptographically anchored transaction receipts.
+  - **Role-Based Navigation:** Demonstrates that administrative, compliance, and operational portals are strictly guarded by controller-level permission checks.
+- For complete manual testing checklists, see the dedicated [Manual Testing Guide](file:///c:/Enterprise-Trust-Platform/docs/PHASE15_MANUAL_TESTING_GUIDE.md).
 
 ---
 
@@ -230,7 +248,8 @@ docker exec -it etp_postgres psql -U etp_admin -d etp_db -c "UPDATE bank_account
 
 ---
 
-## 5. Summary Document Reference
-A complete, styled PDF report with architecture diagrams and detailed phase specifications is also available in this repository:
-- **PDF Report:** `c:\Enterprise-Trust-Platform\docs\Enterprise_Trust_Platform_Phases_1_to_14_Comprehensive_Report.pdf`
-- **Development Roadmap:** `c:\Enterprise-Trust-Platform\docs\DEVELOPMENT_STATUS.md`
+## 5. Summary Document References
+- **Phase 15 Manual Testing Guide:** [docs/PHASE15_MANUAL_TESTING_GUIDE.md](file:///c:/Enterprise-Trust-Platform/docs/PHASE15_MANUAL_TESTING_GUIDE.md) — Complete runbook, role walkthrough checklists, and safe read-only SQL queries.
+- **Authoritative Development Roadmap:** [docs/DEVELOPMENT_STATUS.md](file:///c:/Enterprise-Trust-Platform/docs/DEVELOPMENT_STATUS.md) — 16-phase roadmap and verified subphase deliverables.
+- **Phases 1–14 Architecture Report:** `c:\Enterprise-Trust-Platform\docs\Enterprise_Trust_Platform_Phases_1_to_14_Comprehensive_Report.pdf`
+

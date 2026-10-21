@@ -49,3 +49,47 @@ class CryptoSigner:
             return True
         except InvalidSignature:
             return False
+
+    @staticmethod
+    def save_key_pair(priv_pem: bytes, pub_pem: bytes, priv_path: str, pub_path: str):
+        """Saves PEM-encoded private and public keys to disk with secure permissions."""
+        import os
+        # Ensure parent directories exist
+        os.makedirs(os.path.dirname(os.path.abspath(priv_path)), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(pub_path)), exist_ok=True)
+        
+        # Write private key with restrictive permissions (0o600)
+        with open(priv_path, 'wb') as f:
+            f.write(priv_pem)
+        try:
+            os.chmod(priv_path, 0o600)
+        except OSError:
+            pass  # Windows may not support full POSIX permission masks
+
+        # Write public key (0o644)
+        with open(pub_path, 'wb') as f:
+            f.write(pub_pem)
+        try:
+            os.chmod(pub_path, 0o644)
+        except OSError:
+            pass
+
+    @staticmethod
+    def load_key_pair_from_files(priv_path: str, pub_path: str):
+        """Loads PEM-encoded private and public keys from disk."""
+        with open(priv_path, 'rb') as f:
+            priv_pem = f.read()
+        with open(pub_path, 'rb') as f:
+            pub_pem = f.read()
+        return priv_pem, pub_pem
+
+    @staticmethod
+    def get_or_create_key_pair(priv_path: str, pub_path: str):
+        """Loads persistent keys if present; otherwise generates, saves, and returns them."""
+        import os
+        if os.path.exists(priv_path) and os.path.exists(pub_path) and os.path.getsize(priv_path) > 0:
+            return CryptoSigner.load_key_pair_from_files(priv_path, pub_path)
+        
+        priv_pem, pub_pem = CryptoSigner.generate_key_pair()
+        CryptoSigner.save_key_pair(priv_pem, pub_pem, priv_path, pub_path)
+        return priv_pem, pub_pem

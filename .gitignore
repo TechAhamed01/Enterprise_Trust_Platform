@@ -17,6 +17,16 @@ __pycache__/
 .env
 *.log
 
+# Cryptographic Keys & Certificates
+*.pem
+*.key
+infra/crypto/keys/*.pem
+!infra/crypto/keys/.gitkeep
+
+# Database Backups & Dumps
+infra/sql/backups/*.sql
+!infra/sql/backups/.gitkeep
+
 # Large Binaries, Installers & Archives
 *.tar.gz
 *.tgz

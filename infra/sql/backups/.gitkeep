@@ -1,0 +1,2 @@
+# Tracks infra/sql/backups directory in git.
+# Database dumps (*.sql) in this directory are ignored via .gitignore.
