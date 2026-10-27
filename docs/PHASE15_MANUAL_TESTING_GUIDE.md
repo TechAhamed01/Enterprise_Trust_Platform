@@ -221,20 +221,21 @@ When evaluating each screen in the desktop application, refer to the following s
 | **Login Portal** | `login` | **IMPLEMENTED** | `users`, `roles`, `sessions` | Persona selector, credential fields, show/hide toggle, inline error messages. |
 | **Customer Dashboard** | `dashboard` | **IMPLEMENTED** | `bank_accounts`, `wallets`, `user_profiles` | Personal greeting (`Welcome back, Alice Vance!`), live balances (`ACC1023`: $1,300.00; `ACC1024`: $25,000.00; Wallet: $450.00). |
 | **Internal Transfers** | `transfers` | **IMPLEMENTED** | `bank_accounts`, `transactions`, `audit_logs` | Auto-populated debit account with live balance, credit account selector, transfer execution. |
-| **Operations Queue** | `operations_portal` | **FUNCTIONAL VIEW** | `kyc_records`, `support_tickets`, `users` | Live KYC queue table (`Charlie Brown` PENDING), active support tickets table. Resolved `k.created_at` schema patch. |
-| **AML Surveillance** | `compliance_portal` | **PROTOTYPE VIEW** | `fraud_alerts`, `users` | Flagged alerts table displaying `ALT-AML-DAVID-01`, severity `CRITICAL`, risk score 95, JSON metadata. |
-| **Admin Console** | `admin_portal` | **PROTOTYPE VIEW** | `users`, `roles`, `sessions` | System personas table (all 7 users), assigned roles, account statuses, active security controls summary. |
-| **Profile & KYC** | `profile` | **PLACEHOLDER** | `user_profiles`, `kyc_records` | **Designated Placeholder:** States `Subphase 15.6 Planned Deliverable`, lists connected tables and planned features. |
-| **Multi-Account** | `accounts` | **PLACEHOLDER** | `bank_accounts` | **Designated Placeholder:** States `Subphase 15.7 Planned Deliverable`. |
-| **Cards Management** | `cards` | **PLACEHOLDER** | `cards` (`card_last4`, `card_network`) | **Designated Placeholder:** States `Subphase 15.8 Planned Deliverable`. |
-| **Digital Wallet** | `wallets` | **PLACEHOLDER** | `wallets` | **Designated Placeholder:** States `Subphase 15.9 Planned Deliverable`. |
-| **Beneficiaries** | `beneficiaries` | **PLACEHOLDER** | `beneficiaries` | **Designated Placeholder:** States `Subphase 15.10 Planned Deliverable`. |
-| **Loans & Credit** | `loans` | **PLACEHOLDER** | `loans` | **Designated Placeholder:** States `Subphase 15.11 Planned Deliverable`. |
-| **Investments & SIP** | `investments` | **PLACEHOLDER** | `investments`, `sip_records` | **Designated Placeholder:** States `Subphase 15.12 Planned Deliverable`. |
-| **Utility Bill Pay** | `bills` | **PLACEHOLDER** | `bill_payments` | **Designated Placeholder:** States `Subphase 15.13 Planned Deliverable`. |
-| **Transaction History**| `history` | **PLACEHOLDER** | `transactions`, `transaction_details` | **Designated Placeholder:** States `Subphase 15.14 Planned Deliverable`. |
-| **Budgets & Analytics**| `budgets` | **PLACEHOLDER** | `budgets` | **Designated Placeholder:** States `Subphase 15.15 Planned Deliverable`. |
-| **Help Desk & Support**| `support` | **PLACEHOLDER** | `support_tickets` | **Designated Placeholder:** States `Subphase 15.15 Planned Deliverable`. |
+| **Operations Queue & Search** | `operations_portal`, `cust_search`, `reports_ops` | **IMPLEMENTED** | `kyc_records`, `support_tickets`, `users` | KYC queue review (Approve/Reject), support ticket triage, customer directory search, customer account dossier modal. |
+| **AML Surveillance & Ledger** | `compliance_portal`, `compliance_ledger`, `reports_audit` | **IMPLEMENTED** | `fraud_alerts`, `transactions`, `users` | AML surveillance alert triage, synthetic screening trigger, enterprise transaction audit ledger, compliance summary report modal. |
+| **Admin Console & Config** | `admin_portal`, `admin_audit`, `sys_config` | **IMPLEMENTED** | `users`, `roles`, `audit_logs`, `sessions` | Persona management (Suspend/Reactivate), searchable immutable audit logs with table filtering, safe configuration inspector dossier. |
+| **Profile & KYC** | `profile` | **IMPLEMENTED** | `user_profiles`, `kyc_records` | Personal details display, KYC verification status, contact information updates with atomic audit logging. |
+| **Multi-Account** | `accounts` | **IMPLEMENTED** | `bank_accounts` | Account portfolio listing, open new account (SAVINGS/CURRENT), freeze/unfreeze account status. |
+| **Cards Management** | `cards` | **IMPLEMENTED** | `cards` (`card_last4`, `card_network`) | PCI-DSS masked PAN display, card activation, freeze/unfreeze toggle, daily spending limit adjustments. |
+| **Digital Wallet** | `wallets` | **IMPLEMENTED** | `wallets` | Live wallet balance, bank account top-up, wallet-to-wallet P2P transfer, cash-out to linked bank account. |
+| **Beneficiaries** | `beneficiaries` | **IMPLEMENTED** | `beneficiaries` | Trusted payee whitelist, add new beneficiary with IFSC validation, delete beneficiary, one-click transfer routing. |
+| **Loans & Credit** | `loans` | **IMPLEMENTED** | `loans` | Active loan portfolio overview, loan application submission, EMI repayment deduction with atomic audit logging. |
+| **Investments & SIP** | `investments` | **IMPLEMENTED** | `investments`, `sip_records` | Portfolio valuation, mutual fund unit purchase, unit redemption with live NAV calculation, recurring SIP schedule management. |
+| **Utility Bill Pay** | `bills` | **IMPLEMENTED** | `bill_payments`, `bank_accounts` | Pending utility bill overview, electricity/water/internet bill payment with transaction receipts. |
+| **Transaction History**| `history` | **IMPLEMENTED** | `transactions`, `transaction_details` | Comprehensive historical ledger, date/type filtering, detail receipts, formula-injection-safe CSV export. |
+| **Budgets & Analytics**| `budgets` | **IMPLEMENTED** | `budgets`, `transactions` | Monthly budget limits by category, spend vs budget progress bars, category breakdown. |
+| **Help Desk & Support**| `support` | **IMPLEMENTED** | `support_tickets` | Customer support ticket creation, category selection, live ticket resolution status tracking. |
+| **Notifications** | `notifications` | **IMPLEMENTED** | `notifications` | In-app notification center, unread counter, mark as read, dismissal actions. |
 
 > [!IMPORTANT]
 > **Safety Rule for Internal Transfers:**  
@@ -247,7 +248,7 @@ When evaluating each screen in the desktop application, refer to the following s
 All automated tests use standard `pytest` via the Windows virtual environment.
 
 ### A. Recommended: Run Single Comprehensive Verification Command
-Execute the automated test runner which verifies database connectivity, applies development environment guards, and executes all 54 Phase 15 tests:
+Execute the automated test runner which verifies database connectivity, applies development environment guards, and executes all Phase 15 tests:
 ```powershell
 .\venv\Scripts\python scripts/run_phase15_verification.py
 ```
@@ -259,10 +260,10 @@ Execute the automated test runner which verifies database connectivity, applies 
 [STEP 1/3] Verifying PostgreSQL Connectivity (Port 5433)...
   [+] Connected: Database='etp_db', User='etp_app_user', Port=5432
 
-[STEP 2/3] Executing All Phase 15 Automated Test Suites (54 tests)...
-============================= 54 passed in ~30s =============================
+[STEP 2/3] Executing All Phase 15 Automated Test Suites (282 tests)...
+============================= 282 passed in ~110s =============================
 ================================================================================
-  Verification Execution Completed in 30.12s (Exit Code: 0)
+  Verification Execution Completed in 114.14s (Exit Code: 0)
 ================================================================================
 [STEP 3/3] Phase 15 Scope Coverage Summary:
   [PASS] Subphase 15.1: SECP256k1 Cryptographic Signer & Canonicalization
@@ -270,6 +271,12 @@ Execute the automated test runner which verifies database connectivity, applies 
   [PASS] Subphase 15.3: PBKDF2 Password Hashing & Session Lifecycle Controller
   [PASS] Subphase 15.4: Repeatable Synthetic Seed Engine & RBAC Separation
   [PASS] Subphase 15.5: Professional FinTech Desktop Shell & Navigation Framework
+  [PASS] Phase 15-A: Session Expiry Enforcement, Sweep & Config Documentation Baseline
+  [PASS] Phase 15-B: Customer Financial Services & Core Account Workflows (Profile, KYC, Accounts, Cards, Wallets, Beneficiaries)
+  [PASS] Phase 15-C: Advanced Retail & Wealth Workflows (Loans, Investments & SIP, Bills, History, Budgets, Support, Notifications)
+  [PASS] Phase 15-D: Operations, Compliance & Administration Workflows (KYC/Support Queue, AML Screening & Triage, Suspension Lifecycle, Safe Config)
+  [PASS] Phase 15-E: Audit Reliability, Monitoring Hardening & Trust-Core Verification (Sync DB + Outbox, Deduplication, Clean Trust Core, Offline/Live Fabric)
+  [PASS] Phase 15-F: Full Shell Integration, Secondary View Routing & Final Verification Gate
   [PASS] Operations KYC & Support Queue Regression (k.created_at fixed)
 ```
 

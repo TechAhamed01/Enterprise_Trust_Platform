@@ -1,7 +1,10 @@
 import json
 import subprocess
 import logging
-from app.config import settings
+try:
+    from system_a_trust_core.app.config import settings
+except ImportError:
+    from app.config import settings
 
 logger = logging.getLogger(__name__)
 

@@ -19,10 +19,20 @@ from app.db.connection import DatabaseAdapter
 from app.controllers.auth_controller import SessionData
 from app.ui.views.operations_view import OperationsView
 
+import time
+
 @pytest.fixture
 def tk_root():
-    """Provides isolated, withdrawn Tkinter root window for GUI widget tests."""
-    root = tk.Tk()
+    """Provides isolated, withdrawn Tkinter root window for GUI widget tests with bounded retry."""
+    root = None
+    for attempt in range(3):
+        try:
+            root = tk.Tk()
+            break
+        except tk.TclError:
+            time.sleep(0.2)
+    if root is None:
+        root = tk.Tk()
     root.withdraw()
     yield root
     try:

@@ -139,6 +139,42 @@ class AccountController:
                     "INSERT INTO transactions (transaction_id, sender_account_id, receiver_account_id, amount, transaction_type, status) VALUES (%s, %s, %s, %s, 'TRANSFER', 'COMPLETED')",
                     (tx_id, from_account, to_account, amount_dec)
                 )
+
+                # Persist required audit records on the exact same PostgreSQL transaction (db_conn=conn).
+                # Guarantees strict atomic persistence: if any audit insert fails, the entire transfer
+                # rolls back and an exception is propagated to the caller.
+                real_session_id = active_session.session_id
+                self.audit.log_event(
+                    user_id=user_ids[from_account],
+                    session_id=real_session_id,
+                    operation="UPDATE",
+                    target_table="bank_accounts",
+                    target_record_id=from_account,
+                    old_value={"balance": str(balances[from_account])},
+                    new_value={"balance": str(new_bal_from)},
+                    db_conn=conn
+                )
+                self.audit.log_event(
+                    user_id=user_ids[to_account],
+                    session_id=real_session_id,
+                    operation="UPDATE",
+                    target_table="bank_accounts",
+                    target_record_id=to_account,
+                    old_value={"balance": str(balances[to_account])},
+                    new_value={"balance": str(new_bal_to)},
+                    db_conn=conn
+                )
+                self.audit.log_event(
+                    user_id=user_ids[from_account],
+                    session_id=real_session_id,
+                    operation="INSERT",
+                    target_table="transactions",
+                    target_record_id=tx_id,
+                    old_value=None,
+                    new_value={"amount": str(amount_dec), "type": "TRANSFER", "status": "COMPLETED"},
+                    db_conn=conn
+                )
+
                 conn.commit()
         except Exception:
             try:
@@ -151,51 +187,5 @@ class AccountController:
                 conn.close()
             except Exception:
                 pass
-
-        # 4. Post-Commit Audit Logging with Real Authenticated Session ID
-        # Architectural Note on Audit Persistence:
-        # AuditLogger.log_event executes asynchronously on a separate background daemon thread.
-        # Its invocation confirms successful enqueueing/dispatch attempt only; it does not and cannot
-        # report asynchronous background persistence failures to the caller (such exceptions are caught
-        # and logged internally within the background worker).
-        # Therefore, durable audit persistence in PostgreSQL or System A is not confirmed at this point.
-        # The financial transaction has already committed atomically in PostgreSQL.
-        real_session_id = active_session.session_id
-
-        try:
-            self.audit.log_event(
-                user_id=user_ids[from_account],
-                session_id=real_session_id,
-                operation="UPDATE",
-                target_table="bank_accounts",
-                target_record_id=from_account,
-                old_value={"balance": str(balances[from_account])},
-                new_value={"balance": str(new_bal_from)}
-            )
-            self.audit.log_event(
-                user_id=user_ids[to_account],
-                session_id=real_session_id,
-                operation="UPDATE",
-                target_table="bank_accounts",
-                target_record_id=to_account,
-                old_value={"balance": str(balances[to_account])},
-                new_value={"balance": str(new_bal_to)}
-            )
-            self.audit.log_event(
-                user_id=user_ids[from_account],
-                session_id=real_session_id,
-                operation="INSERT",
-                target_table="transactions",
-                target_record_id=tx_id,
-                old_value=None,
-                new_value={"amount": str(amount_dec), "type": "TRANSFER", "status": "COMPLETED"}
-            )
-        except Exception as e:
-            # Catches synchronous invocation/enqueueing failures only (e.g. payload serialization or thread dispatch).
-            # The financial transfer has already committed atomically in PostgreSQL and is never rolled back.
-            logger.warning(
-                f"Financial transfer {tx_id} committed atomically, but audit log synchronous dispatch/enqueueing "
-                f"encountered an error: {e}"
-            )
 
         return tx_id

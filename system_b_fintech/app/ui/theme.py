@@ -33,6 +33,7 @@ class Theme:
     # --- Typography Colors ---
     TEXT_PRIMARY = "#CDD6F4"     # Crisp white / frost text
     TEXT_SECONDARY = "#A6ADC8"   # Muted silver secondary text
+    TEXT_MUTED = "#A6ADC8"       # Alias for muted secondary text
     TEXT_DIM = "#6C7086"         # Darkened captions and placeholders
     TEXT_INVERSE = "#11111B"     # Dark text on light buttons
 

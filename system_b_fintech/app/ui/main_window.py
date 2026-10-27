@@ -16,6 +16,18 @@ from app.ui.views.transfer_view import TransferView
 from app.ui.views.compliance_view import ComplianceView
 from app.ui.views.admin_view import AdminView
 from app.ui.views.operations_view import OperationsView
+from app.ui.views.profile_view import ProfileView
+from app.ui.views.accounts_view import AccountsView
+from app.ui.views.cards_view import CardsView
+from app.ui.views.wallet_view import WalletView
+from app.ui.views.beneficiaries_view import BeneficiariesView
+from app.ui.views.loans_view import LoansView
+from app.ui.views.investments_view import InvestmentsView
+from app.ui.views.bills_view import BillsView
+from app.ui.views.history_view import HistoryView
+from app.ui.views.budgets_view import BudgetsView
+from app.ui.views.support_view import SupportView
+from app.ui.views.notifications_view import NotificationsView
 from app.ui.views.placeholder_view import PlaceholderView
 
 class ProfessionalFinTechApp(tk.Tk):
@@ -342,6 +354,9 @@ class ProfessionalFinTechApp(tk.Tk):
 
     def show_access_denied(self, view_key: str):
         """Displays an access denied barrier if a user navigates to an unauthorized view."""
+        if not hasattr(self, "content_frame") or self.content_frame is None:
+            return
+
         if self.active_view_widget:
             self.active_view_widget.destroy()
             self.active_view_widget = None
@@ -352,10 +367,13 @@ class ProfessionalFinTechApp(tk.Tk):
         card = tk.Frame(frame, bg=Theme.DANGER_BG, padx=30, pady=24, highlightthickness=1, highlightbackground=Theme.DANGER)
         card.pack(fill=tk.BOTH, expand=True)
 
+        username = self.current_session.username if self.current_session else "Unauthenticated"
+        role_name = self.current_session.role_name if self.current_session else "None"
+
         tk.Label(card, text="🛑 ACCESS DENIED: ROLE BOUNDARY ENFORCED", font=Theme.FONT_TITLE, bg=Theme.DANGER_BG, fg=Theme.DANGER).pack(anchor=tk.W, pady=(0, 6))
         tk.Label(
             card,
-            text=f"User '{self.current_session.username}' with role '{self.current_session.role_name}' does not possess required privileges for view '{view_key}'.",
+            text=f"User '{username}' with role '{role_name}' does not possess required privileges for view '{view_key}'.",
             font=Theme.FONT_BODY,
             bg=Theme.DANGER_BG,
             fg=Theme.TEXT_PRIMARY
@@ -386,185 +404,63 @@ class ProfessionalFinTechApp(tk.Tk):
         elif view_key == "transfers":
             return TransferView(self.content_frame, session=self.current_session, on_transfer_success=lambda: None)
 
-        # 3. Compliance Portal
-        elif view_key == "compliance_portal":
-            return ComplianceView(self.content_frame, session=self.current_session)
+        # 3. Compliance Portal & Workflows
+        elif view_key in ("compliance_portal", "compliance_ledger", "reports_audit"):
+            return ComplianceView(self.content_frame, session=self.current_session, initial_mode=view_key)
 
-        # 4. Operations Portal
-        elif view_key == "operations_portal":
-            return OperationsView(self.content_frame, session=self.current_session)
+        # 4. Operations Portal & Workflows
+        elif view_key in ("operations_portal", "cust_search", "reports_ops"):
+            return OperationsView(self.content_frame, session=self.current_session, initial_mode=view_key)
 
-        # 5. Administration Portal
-        elif view_key == "admin_portal":
-            return AdminView(self.content_frame, session=self.current_session)
+        # 5. Administration Portal & Workflows
+        elif view_key in ("admin_portal", "admin_audit", "sys_config"):
+            return AdminView(self.content_frame, session=self.current_session, initial_mode=view_key)
 
         # -------------------------------------------------------------
-        # Clearly Designated Placeholder Views for Upcoming Subphases
+        # Phase 15-B Customer Financial Services Views
         # -------------------------------------------------------------
         elif view_key == "profile":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Customer Profile & KYC Management",
-                subphase_id="Subphase 15.6",
-                description="Manage customer personal details, residential address, verified identity documents, and KYC approval lifecycle.",
-                connected_tables=["user_profiles", "kyc_records"],
-                planned_features=[
-                    "Self-service contact details editing with cryptographic change logs.",
-                    "KYC document re-upload & multi-format verification state tracker.",
-                    "Customer persona metadata & address history."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return ProfileView(self.content_frame, session=self.current_session)
 
         elif view_key == "accounts":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Multi-Account Management",
-                subphase_id="Subphase 15.7",
-                description="Comprehensive multi-account ledger interface supporting savings, current, and corporate deposit accounts.",
-                connected_tables=["bank_accounts"],
-                planned_features=[
-                    "Multi-account overview with real-time balance aggregation.",
-                    "Account nickname customization and IFSC branch routing inspection.",
-                    "Account freeze/unfreeze controls and monthly statement exports."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return AccountsView(self.content_frame, session=self.current_session)
 
         elif view_key == "cards":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Debit & Credit Card Management",
-                subphase_id="Subphase 15.8",
-                description="Card controls with PCI-DSS compliant masking (last 4 digits), spend limit enforcement, and instant freeze toggles.",
-                connected_tables=["cards"],
-                planned_features=[
-                    "Masked virtual card visualizer (network detection: VISA / Mastercard).",
-                    "Domestic and international transaction lock toggles.",
-                    "Daily ATM and POS limit configuration."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return CardsView(self.content_frame, session=self.current_session)
 
         elif view_key == "wallets":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Digital Wallet & Instant Top-Up",
-                subphase_id="Subphase 15.9",
-                description="Staged digital wallet for micro-transactions, instant peer transfers, and bank-account linked reload reserves.",
-                connected_tables=["wallets"],
-                planned_features=[
-                    "Instant wallet funding from linked savings accounts.",
-                    "Zero-fee peer-to-peer wallet transfers.",
-                    "Wallet cash-out back to primary checking ledger."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return WalletView(self.content_frame, session=self.current_session)
 
         elif view_key == "beneficiaries":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Beneficiary Whitelist & Recipient Directory",
-                subphase_id="Subphase 15.10",
-                description="Managed address book of approved recipient accounts with cooling-off limits and verification checks.",
-                connected_tables=["beneficiaries"],
-                planned_features=[
-                    "Add new beneficiary with IFSC code validation.",
-                    "Whitelisted recipient quick-transfer shortcuts.",
-                    "24-hour transfer ceiling for newly registered payees."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return BeneficiariesView(self.content_frame, session=self.current_session, on_navigate=self.navigate_to)
 
+        # -------------------------------------------------------------
+        # Phase 15-C Advanced Retail & Wealth Views
+        # -------------------------------------------------------------
         elif view_key == "loans":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Loans, Credit & EMI Schedules",
-                subphase_id="Subphase 15.11",
-                description="Loan management dashboard tracking outstanding balances, interest rates, and monthly installment payment schedules.",
-                connected_tables=["loans"],
-                planned_features=[
-                    "Real-time outstanding balance calculation and amortization schedule.",
-                    "One-click monthly EMI repayment from savings account.",
-                    "Loan application wizard with instant pre-qualification engine."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return LoansView(self.content_frame, session=self.current_session)
 
         elif view_key == "investments":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Wealth, Mutual Funds & SIP Schedules",
-                subphase_id="Subphase 15.12",
-                description="Portfolio investment tracking for mutual fund units, NAV pricing, and recurring systematic investment plans.",
-                connected_tables=["investments", "sip_records"],
-                planned_features=[
-                    "Live mutual fund portfolio valuation and daily NAV tracking.",
-                    "Recurring automated SIP installment setup and cancellation.",
-                    "Asset allocation breakdown (equity vs fixed income ETF)."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return InvestmentsView(self.content_frame, session=self.current_session)
 
         elif view_key == "bills":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Utility Bill Payments",
-                subphase_id="Subphase 15.13",
-                description="Recurring utility bill aggregator for electricity, water, telecom, and internet service providers.",
-                connected_tables=["bill_payments"],
-                planned_features=[
-                    "Upcoming due date notifications and bill amount reminders.",
-                    "Instant bill settlement with receipt generation.",
-                    "Auto-pay rule configuration for monthly recurring utilities."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return BillsView(self.content_frame, session=self.current_session)
 
         elif view_key == "history":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Transaction History & Statement Auditing",
-                subphase_id="Subphase 15.14",
-                description="Comprehensive transaction ledger with date filters, search by reference number, and cryptographic proof verification.",
-                connected_tables=["transactions", "transaction_details", "audit_logs"],
-                planned_features=[
-                    "Paginated audit ledger with amount, sender, receiver, and status.",
-                    "Export statement to CSV and cryptographically signed PDF.",
-                    "System A proof verification badge per transaction."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return HistoryView(self.content_frame, session=self.current_session)
 
         elif view_key == "budgets":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Financial Analytics & Monthly Budgets",
-                subphase_id="Subphase 15.15",
-                description="Category-based monthly spending limits, real-time threshold monitoring, and spending trend analytics.",
-                connected_tables=["budgets"],
-                planned_features=[
-                    "Monthly spending category progress bars (Groceries, Dining, Utilities).",
-                    "Budget limit breach alerts.",
-                    "Month-over-month expenditure comparison analytics."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return BudgetsView(self.content_frame, session=self.current_session)
 
         elif view_key == "support":
-            return PlaceholderView(
-                self.content_frame,
-                module_name="Customer Help Desk & Ticketing",
-                subphase_id="Subphase 15.15",
-                description="Interactive support ticketing portal allowing customers to submit inquiries and track resolution progress.",
-                connected_tables=["support_tickets"],
-                planned_features=[
-                    "Create new support ticket with category and priority flags.",
-                    "Message thread with operations support staff.",
-                    "Resolution confirmation and ticket closure."
-                ],
-                on_back_callback=lambda: self.navigate_to("dashboard")
-            )
+            return SupportView(self.content_frame, session=self.current_session)
+
+        elif view_key == "notifications":
+            return NotificationsView(self.content_frame, session=self.current_session)
+
+        # -------------------------------------------------------------
+        # Clearly Designated Placeholder Views for Upcoming Phases
+        # -------------------------------------------------------------
 
         else:
             return PlaceholderView(

@@ -530,8 +530,9 @@ def test_sec_tx_16_transaction_id_collision_resistance(mock_env):
 
 def test_sec_tx_17_audit_dispatch_failure_does_not_rollback_transfer(mock_env):
     """
-    SEC-TX-17: If audit logger synchronous dispatch raises an exception post-commit,
-    the financial transfer remains committed in PostgreSQL and is not rolled back.
+    SEC-TX-17 (Atomic Audit Remediation): If audit persistence fails during the transaction,
+    the financial transfer is rolled back atomically and an exception is propagated to the caller.
+    No transfer is committed without its required audit evidence.
     """
     controller = mock_env["controller"]
     cur = mock_env["cur"]
@@ -550,15 +551,15 @@ def test_sec_tx_17_audit_dispatch_failure_does_not_rollback_transfer(mock_env):
         ('ACC2045', Decimal('500.0000'), 'uuid-bob')
     ]
 
-    # Simulate synchronous dispatch failure in audit logger
-    audit.log_event.side_effect = RuntimeError("Audit worker queue full")
+    # Simulate audit persistence failure in audit logger
+    audit.log_event.side_effect = RuntimeError("Audit insert failed")
 
-    # Transfer must succeed and return tx_id despite audit dispatch exception
-    tx_id = controller.transfer_funds("ACC1023", "ACC2045", Decimal('50.00'), session=alice_session)
+    with pytest.raises(RuntimeError) as exc_info:
+        controller.transfer_funds("ACC1023", "ACC2045", Decimal('50.00'), session=alice_session)
 
-    assert tx_id.startswith("TX-")
-    assert conn.commit.called
-    assert conn.rollback.call_count == 0
+    assert "Audit insert failed" in str(exc_info.value)
+    assert conn.rollback.called
+    assert conn.commit.call_count == 0
     assert conn.close.called
 
 def test_sec_tx_18_existing_source_balance_invalid_triggers_rollback(mock_env):
@@ -663,7 +664,20 @@ def test_sec_tx_20_transfer_view_rejects_non_finite_and_malformed_amounts():
     import tkinter as tk
     from app.ui.views.transfer_view import TransferView
 
-    root = tk.Tk()
+    import time
+    root = None
+    for attempt in range(3):
+        try:
+            root = tk.Tk()
+            break
+        except tk.TclError as err:
+            err_str = str(err).lower()
+            if any(k in err_str for k in ("couldn't read file", "can't find a usable tk.tcl", "not installed properly")) and attempt < 2:
+                time.sleep(0.2)
+                continue
+            raise
+    if root is None:
+        root = tk.Tk()
     root.withdraw()
     try:
         alice_session = SessionData(

@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 import secrets
 import logging
 import json
+import os
 from psycopg2.extras import RealDictCursor
 
 from app.db.connection import DatabaseAdapter
@@ -28,10 +29,14 @@ class AuthController:
     Manages user authentication, session lifecycle, credential verification,
     and role-based authorization checks.
     """
-    def __init__(self, db_adapter: Optional[DatabaseAdapter] = None, audit_logger: Optional[AuditLogger] = None, session_timeout_seconds: int = 28800):
+    def __init__(self, db_adapter: Optional[DatabaseAdapter] = None, audit_logger: Optional[AuditLogger] = None, session_timeout_seconds: Optional[int] = None):
         self.db = db_adapter or DatabaseAdapter()
         self.audit = audit_logger or AuditLogger()
-        self.session_timeout_seconds = session_timeout_seconds  # Default 8 hours
+        if session_timeout_seconds is not None:
+            self.session_timeout_seconds = int(session_timeout_seconds)
+        else:
+            env_timeout = os.getenv("ETP_SESSION_TIMEOUT_SECONDS")
+            self.session_timeout_seconds = int(env_timeout) if env_timeout and env_timeout.isdigit() else 43200  # Default 12 hours
 
     def authenticate(self, username: str, plain_password: str, client_ip: str = "127.0.0.1") -> Tuple[bool, Optional[SessionData], str]:
         """
@@ -84,6 +89,12 @@ class AuthController:
                 permissions = []
         else:
             permissions = []
+
+        # Opportunistically sweep stale sessions without blocking authentication
+        try:
+            self.sweep_expired_sessions()
+        except Exception as e:
+            logger.debug(f"Opportunistic session sweep during auth encountered error: {e}")
 
         # Issue session in PostgreSQL sessions table
         with self.db.get_connection() as conn:
@@ -152,7 +163,7 @@ class AuthController:
         login_time = row['login_time']
         if login_time.tzinfo is None:
             login_time = login_time.replace(tzinfo=timezone.utc)
-        
+
         now = datetime.now(timezone.utc)
         elapsed_seconds = (now - login_time).total_seconds()
 
@@ -161,8 +172,8 @@ class AuthController:
             with self.db.get_connection() as conn:
                 with conn.cursor() as cur:
                     cur.execute("""
-                        UPDATE sessions 
-                        SET status = 'EXPIRED', logout_time = CURRENT_TIMESTAMP 
+                        UPDATE sessions
+                        SET status = 'EXPIRED', logout_time = CURRENT_TIMESTAMP
                         WHERE session_id = %s;
                     """, (session_id,))
                     conn.commit()
@@ -203,8 +214,8 @@ class AuthController:
         with self.db.get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
-                    UPDATE sessions 
-                    SET status = 'LOGGED_OUT', logout_time = CURRENT_TIMESTAMP 
+                    UPDATE sessions
+                    SET status = 'LOGGED_OUT', logout_time = CURRENT_TIMESTAMP
                     WHERE session_id = %s AND status = 'ACTIVE';
                 """, (session_id,))
                 affected = cur.rowcount
@@ -222,8 +233,8 @@ class AuthController:
         with self.db.get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
-                    UPDATE sessions 
-                    SET status = 'REVOKED', logout_time = CURRENT_TIMESTAMP 
+                    UPDATE sessions
+                    SET status = 'REVOKED', logout_time = CURRENT_TIMESTAMP
                     WHERE session_id = %s;
                 """, (session_id,))
                 affected = cur.rowcount
@@ -238,14 +249,41 @@ class AuthController:
         with self.db.get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
-                    UPDATE sessions 
-                    SET status = 'REVOKED', logout_time = CURRENT_TIMESTAMP 
+                    UPDATE sessions
+                    SET status = 'REVOKED', logout_time = CURRENT_TIMESTAMP
                     WHERE user_id = %s AND status = 'ACTIVE';
                 """, (user_id,))
                 affected = cur.rowcount
                 conn.commit()
 
         return affected
+
+    def sweep_expired_sessions(self, timeout_seconds: Optional[int] = None) -> int:
+        """
+        Database session-expiration sweep.
+        Transitions all 'ACTIVE' database sessions exceeding the timeout threshold
+        to 'EXPIRED' with logout_time set to CURRENT_TIMESTAMP.
+        Returns the number of sessions transitioned.
+        """
+        effective_timeout = timeout_seconds if timeout_seconds is not None else self.session_timeout_seconds
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=effective_timeout)
+
+        try:
+            with self.db.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        UPDATE sessions
+                        SET status = 'EXPIRED', logout_time = CURRENT_TIMESTAMP
+                        WHERE status = 'ACTIVE' AND login_time < %s;
+                    """, (cutoff,))
+                    affected = cur.rowcount
+                    conn.commit()
+            if affected > 0:
+                logger.info(f"Database session sweep completed: transitioned {affected} stale sessions to 'EXPIRED'.")
+            return affected
+        except Exception as e:
+            logger.error(f"Failed to execute database session expiration sweep: {e}")
+            raise
 
     # ------------------------------------------------------------------------
     # Authorization & Ownership Enforcement
