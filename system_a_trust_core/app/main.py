@@ -13,6 +13,7 @@ try:
     from system_a_trust_core.app.services.fabric_adapter import fabric_adapter
     from system_a_trust_core.app.services.redis_adapter import redis_client
     from system_a_trust_core.app.services.alert_engine import alert_engine
+    from system_a_trust_core.app.services.remediation_service import remediation_service
     from system_a_trust_core.app.config import settings
 except ImportError:
     from app.core.crypto_signer import CryptoSigner
@@ -20,6 +21,7 @@ except ImportError:
     from app.services.fabric_adapter import fabric_adapter
     from app.services.redis_adapter import redis_client
     from app.services.alert_engine import alert_engine
+    from app.services.remediation_service import remediation_service
     from app.config import settings
 
 app = FastAPI(
@@ -86,8 +88,29 @@ async def create_trust_proof(request: TrustProofRequest):
         print(f"\n[{settings.PROJECT_NAME}] INFO: Processed Trust Proof: {request.transaction_id} (Status: {result.get('status')})\n")
         return result
     except RuntimeError as re:
-        redis_client.release_proof_slot(request.transaction_id)
-        raise HTTPException(status_code=502, detail=f"Live Fabric ledger submission failed: {str(re)}")
+        # Phase 19 Graceful Fallback: Fabric peer unreachable / timeout
+        # Caches proof locally in Redis without dropping request, sets fabric_committed=False
+        print(f"\n[{settings.PROJECT_NAME}] WARN: Live Fabric commit failed: {re}. Activating resilient fallback to Redis.\n")
+        fallback_data = {
+            "transaction_id": request.transaction_id,
+            "hash": request.hash,
+            "signature": request.signature,
+            "table": request.table
+        }
+        if redis_client:
+            redis_client.set_proof(request.transaction_id, fallback_data)
+            
+        return {
+            "status": "FALLBACK_CACHED",
+            "fabric_committed": False,
+            "message": f"Hyperledger Fabric peer unreachable ({str(re)}). Gracefully fell back to local cache.",
+            "transaction_id": request.transaction_id,
+            "hash": request.hash,
+            "block_number": None,
+            "channel_id": getattr(settings, "FABRIC_CHANNEL", "etp-channel"),
+            "tx_id": request.transaction_id,
+            "fallback_reason": str(re)
+        }
     except Exception as e:
         redis_client.release_proof_slot(request.transaction_id)
         raise HTTPException(status_code=500, detail=f"Internal ledger adapter error: {str(e)}")
@@ -137,11 +160,21 @@ async def get_trust_proof(transaction_id: str):
     except Exception as e:
         raise HTTPException(status_code=404, detail=f"Proof not found or error occurred: {str(e)}")
 
+
+@app.get(f"{settings.API_V1_STR}/trust/ledger/status", status_code=status.HTTP_200_OK)
+async def get_ledger_status():
+    """
+    Returns live Hyperledger Fabric ledger telemetry, channel ID, block height, and connectivity status.
+    """
+    return fabric_client.get_ledger_status()
+
 class IncidentReport(BaseModel):
     table: str
     record_id: str
-    expected_state: dict
-    current_state: dict
+    expected_state: Optional[dict] = None
+    current_state: Optional[dict] = None
+    incident_type: Optional[str] = "UPDATE_TAMPER"
+    severity: Optional[str] = "CRITICAL"
 
 @app.post(f"{settings.API_V1_STR}/incidents", status_code=status.HTTP_201_CREATED)
 async def report_incident(report: IncidentReport):
@@ -152,7 +185,9 @@ async def report_incident(report: IncidentReport):
         table=report.table,
         record_id=report.record_id,
         expected_state=report.expected_state,
-        current_state=report.current_state
+        current_state=report.current_state,
+        severity=report.severity or "CRITICAL",
+        incident_type=report.incident_type or "UPDATE_TAMPER"
     )
     return incident
 
@@ -162,6 +197,31 @@ async def get_incidents():
     Get all registered security incidents.
     """
     return alert_engine.get_all_incidents()
+
+@app.delete(f"{settings.API_V1_STR}/incidents", status_code=status.HTTP_200_OK)
+async def clear_incidents_endpoint(only_resolved: bool = False):
+    """
+    Clear security incidents from Redis and memory (demo maintenance).
+    """
+    alert_engine.clear_incidents(only_resolved=only_resolved)
+    return {"message": "Incidents cleared successfully", "only_resolved": only_resolved}
+
+@app.get(f"{settings.API_V1_STR}/incidents/{{incident_id}}")
+async def get_incident(incident_id: str):
+    """
+    Get details of a specific security incident by ID.
+    """
+    incident = alert_engine.get_incident(incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found.")
+    return incident
+
+@app.post(f"{settings.API_V1_STR}/incidents/{{incident_id}}/revert", status_code=status.HTTP_200_OK)
+async def revert_incident_endpoint(incident_id: str):
+    """
+    Revert the database record back to its authoritative, cryptographically signed snapshot atomically.
+    """
+    return remediation_service.revert_incident(incident_id)
 
 if __name__ == "__main__":
     import uvicorn

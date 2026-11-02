@@ -201,11 +201,13 @@ class TamperSimulationHarness:
             conn.close()
 
         # 4. Clean up simulation audit logs using admin connection if available
-        if self.created_log_ids:
+        if self.created_log_ids or self.created_account_id:
             admin_conn = self.get_admin_connection()
             if admin_conn:
                 try:
                     with admin_conn.cursor() as cur:
+                        if self.created_account_id:
+                            cur.execute("DELETE FROM audit_logs WHERE target_record_id = %s;", (self.created_account_id,))
                         for lid in self.created_log_ids:
                             cur.execute("DELETE FROM audit_logs WHERE log_id = %s;", (lid,))
                     admin_conn.commit()

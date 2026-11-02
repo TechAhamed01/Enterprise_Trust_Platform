@@ -26,7 +26,88 @@ class DashboardView(BaseView):
         self.session = session
         self.on_navigate = on_navigate
         self.db = DatabaseAdapter()
+        self.balance_labels = {}
+        self._poll_timer = None
+
+        # Right-aligned header Refresh Button exactly in the view header bar
+        self.btn_refresh = tk.Button(
+            self.header_actions,
+            text="🔄 Refresh",
+            command=self.manual_refresh,
+            font=Theme.FONT_BODY_BOLD,
+            bg=Theme.BG_CARD,
+            fg=Theme.ACCENT_PRIMARY,
+            activebackground=Theme.BG_CARD_HOVER,
+            activeforeground=Theme.ACCENT_HOVER,
+            relief=tk.FLAT,
+            highlightthickness=1,
+            highlightbackground=Theme.BORDER_COLOR,
+            padx=14,
+            pady=4,
+            cursor="hand2"
+        )
+        self.btn_refresh.pack(side=tk.RIGHT, pady=(2, 0))
+
         self.build_dashboard()
+        if self.session.role_name == "Customer":
+            self._start_balance_polling()
+
+    def manual_refresh(self):
+        """Immediately re-queries PostgreSQL database and updates all on-screen balances."""
+        self.btn_refresh.config(text="⏳ Refreshing...", state=tk.DISABLED)
+        self._refresh_balances_now()
+        self.after(300, lambda: self.btn_refresh.config(text="🔄 Refresh", state=tk.NORMAL))
+
+    def destroy(self):
+        if hasattr(self, "_poll_timer") and self._poll_timer:
+            try:
+                self.after_cancel(self._poll_timer)
+            except Exception:
+                pass
+        super().destroy()
+
+    def _start_balance_polling(self):
+        self._poll_timer = self.after(2000, self._poll_balances)
+
+    def _poll_balances(self):
+        self._refresh_balances_now()
+        self._poll_timer = self.after(2000, self._poll_balances)
+
+    def _refresh_balances_now(self):
+        try:
+            with self.db.get_connection() as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT account_id, balance FROM bank_accounts WHERE user_id = %s ORDER BY account_id;",
+                        (self.session.user_id,)
+                    )
+                    for acc in cur.fetchall():
+                        acc_id = acc["account_id"]
+                        if acc_id in self.balance_labels:
+                            bal = float(acc["balance"])
+                            self.balance_labels[acc_id].config(
+                                text=f"${bal:,.2f}",
+                                fg=Theme.SUCCESS if bal > 0 else Theme.TEXT_SECONDARY
+                            )
+
+                    cur.execute("SELECT balance FROM wallets WHERE user_id = %s;", (self.session.user_id,))
+                    w = cur.fetchone()
+                    if w and "wallet" in self.balance_labels:
+                        w_bal = float(w["balance"])
+                        self.balance_labels["wallet"].config(text=f"${w_bal:,.2f}")
+        except Exception:
+            pass
+
+    def create_tracked_pill(self, parent: tk.Widget, label: str, value: str, color: str = Theme.ACCENT_PRIMARY, subtext: str = ""):
+        card = tk.Frame(parent, bg=Theme.BG_CARD, padx=16, pady=14, highlightthickness=1, highlightbackground=Theme.BORDER_COLOR)
+        lbl_title = tk.Label(card, text=label.upper(), font=Theme.FONT_BADGE, bg=Theme.BG_CARD, fg=Theme.TEXT_SECONDARY)
+        lbl_title.pack(anchor=tk.W)
+        lbl_val = tk.Label(card, text=value, font=Theme.FONT_TITLE, bg=Theme.BG_CARD, fg=color)
+        lbl_val.pack(anchor=tk.W, pady=(4, 2))
+        if subtext:
+            lbl_sub = tk.Label(card, text=subtext, font=Theme.FONT_SMALL, bg=Theme.BG_CARD, fg=Theme.TEXT_DIM)
+            lbl_sub.pack(anchor=tk.W)
+        return card, lbl_val
 
     def build_dashboard(self):
         if self.session.role_name == "Customer":
@@ -101,26 +182,29 @@ class DashboardView(BaseView):
         if accounts:
             for acc in accounts:
                 bal = float(acc["balance"])
-                pill = self.create_stat_pill(
+                acc_id = acc["account_id"]
+                pill, lbl_val = self.create_tracked_pill(
                     pills_row,
-                    f"{acc['account_type']} ({acc['account_id']})",
+                    f"{acc['account_type']} ({acc_id})",
                     f"${bal:,.2f}",
                     Theme.SUCCESS if bal > 0 else Theme.TEXT_SECONDARY,
                     f"{acc['bank_name']} • {acc['status']}"
                 )
+                self.balance_labels[acc_id] = lbl_val
                 pill.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
         else:
             pill = self.create_stat_pill(pills_row, "Primary Account", "$0.00", Theme.TEXT_SECONDARY, "No accounts found")
             pill.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
 
         # Wallet Pill
-        w_pill = self.create_stat_pill(
+        w_pill, w_lbl = self.create_tracked_pill(
             pills_row,
             "Digital Wallet",
             f"${wallet_balance:,.2f}",
             Theme.INFO,
             "Instant Transfer Reserve"
         )
+        self.balance_labels["wallet"] = w_lbl
         w_pill.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         # Quick Actions Section

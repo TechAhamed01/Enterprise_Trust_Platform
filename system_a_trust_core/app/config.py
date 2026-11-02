@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     
     # Fabric Configuration
     FABRIC_TEST_NETWORK_PATH: str = "/mnt/c/Enterprise-Trust-Platform/fabric-samples/test-network"
-    FABRIC_CHANNEL: str = "mychannel"
+    FABRIC_CHANNEL: str = os.getenv("FABRIC_CHANNEL", "etp-channel")
     FABRIC_CHAINCODE: str = "trustproof"
     FABRIC_ORDERER: str = "localhost:7050"
     FABRIC_ORDERER_HOSTNAME: str = "orderer.example.com"

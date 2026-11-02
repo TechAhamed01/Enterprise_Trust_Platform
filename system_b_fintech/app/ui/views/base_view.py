@@ -54,6 +54,10 @@ class BaseView(ttk.Frame):
             )
             lbl_sub.pack(side=tk.LEFT, padx=(16, 0), pady=(4, 0))
 
+        # Right-aligned header action container (e.g. Refresh button)
+        self.header_actions = tk.Frame(header_frame, bg=Theme.BG_MAIN)
+        self.header_actions.pack(side=tk.RIGHT, fill=tk.Y)
+
         # Bottom subtle separator line
         sep = tk.Frame(self, height=1, bg=Theme.BORDER_COLOR)
         sep.pack(fill=tk.X, padx=24, pady=(6, 12))

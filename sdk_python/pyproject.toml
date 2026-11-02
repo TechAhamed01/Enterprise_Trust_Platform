@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etp-sdk"
+version = "1.0.0"
+description = "Plug-and-play tamper-evident security middleware for enterprise relational databases"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "cryptography>=42.0.0",
+    "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9.9"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["etp_sdk*"]
+

@@ -48,8 +48,9 @@ class AlertEngine:
         self,
         table: str,
         record_id: str,
-        expected_state: Dict[str, Any],
-        current_state: Dict[str, Any]
+        expected_state: Optional[Dict[str, Any]] = None,
+        current_state: Optional[Dict[str, Any]] = None,
+        incident_type: str = "UPDATE_TAMPER"
     ) -> str:
         """
         Computes a stable, deterministic full 64-character SHA-256 hexadecimal fingerprint
@@ -60,9 +61,12 @@ class AlertEngine:
         payload = {
             "table": str(table).strip(),
             "record_id": str(record_id).strip(),
-            "expected_state": expected_state,
-            "current_state": current_state
+            "expected_state": expected_state or {},
+            "current_state": current_state or {}
         }
+        if incident_type != "UPDATE_TAMPER":
+            payload["incident_type"] = incident_type
+
         canonical_str = Canonicalizer.canonicalize(payload)
         return Hasher.hash_sha256(canonical_str)
 
@@ -70,16 +74,17 @@ class AlertEngine:
         self,
         table: str,
         record_id: str,
-        expected_state: Dict[str, Any],
-        current_state: Dict[str, Any],
-        severity: str = "CRITICAL"
+        expected_state: Optional[Dict[str, Any]] = None,
+        current_state: Optional[Dict[str, Any]] = None,
+        severity: str = "CRITICAL",
+        incident_type: str = "UPDATE_TAMPER"
     ) -> Dict[str, Any]:
         """
         Ingests a state discrepancy detection event.
         If an active incident with the identical fingerprint exists within the cooldown window,
         updates occurrence count and last_seen timestamp rather than spamming duplicate alerts.
         """
-        fp = self.compute_fingerprint(table, record_id, expected_state, current_state)
+        fp = self.compute_fingerprint(table, record_id, expected_state, current_state, incident_type)
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat()
         fp_key = f"{self.fp_prefix}{table}:{record_id}:{fp}"
@@ -155,6 +160,7 @@ class AlertEngine:
             incident_id = f"INC-{str(uuid.uuid4())[:8].upper()}"
             incident_data = {
                 "incident_id": incident_id,
+                "incident_type": incident_type,
                 "fingerprint": fp,
                 "timestamp": now_iso,
                 "first_seen": now_iso,
@@ -194,18 +200,26 @@ class AlertEngine:
     def get_all_incidents(self) -> List[Dict[str, Any]]:
         """
         Retrieves all registered incidents, sorted by last_seen descending.
+        Optimized with mget batch querying to eliminate lock contention.
         """
         incidents_map = {}
         with self._lock:
-            # 1. From Redis
+            # 1. From Redis via high-performance mget batching
             if redis_client and redis_client.client:
                 try:
                     keys = redis_client.client.keys(f"{self.incident_prefix}*")
-                    for k in keys:
-                        raw = redis_client.client.get(k)
-                        if raw:
-                            item = json.loads(raw)
-                            incidents_map[item["incident_id"]] = item
+                    if keys:
+                        chunk_size = 500
+                        for i in range(0, len(keys), chunk_size):
+                            chunk_keys = keys[i:i + chunk_size]
+                            raw_items = redis_client.client.mget(chunk_keys)
+                            for raw in raw_items:
+                                if raw:
+                                    try:
+                                        item = json.loads(raw)
+                                        incidents_map[item["incident_id"]] = item
+                                    except Exception:
+                                        pass
                 except Exception as e:
                     logger.error(f"Failed to fetch incidents from Redis: {e}")
 
@@ -217,5 +231,99 @@ class AlertEngine:
         result = list(incidents_map.values())
         result.sort(key=lambda x: x.get("last_seen", x.get("timestamp", "")), reverse=True)
         return result
+
+    def clear_incidents(self, only_resolved: bool = False):
+        """Purges incidents from Redis and memory (useful for demo cleanups)."""
+        with self._lock:
+            if redis_client and redis_client.client:
+                try:
+                    keys = redis_client.client.keys(f"{self.incident_prefix}*")
+                    for k in keys:
+                        if only_resolved:
+                            raw = redis_client.client.get(k)
+                            if raw:
+                                data = json.loads(raw)
+                                if data.get("status") in ("RESOLVED", "REVERTED"):
+                                    redis_client.client.delete(k)
+                        else:
+                            redis_client.client.delete(k)
+
+                    if not only_resolved:
+                        fp_keys = redis_client.client.keys(f"{self.fp_prefix}*")
+                        for k in fp_keys:
+                            redis_client.client.delete(k)
+                except Exception as e:
+                    logger.error(f"Error purging incidents in Redis: {e}")
+
+            if only_resolved:
+                self._memory_incidents = {
+                    k: v for k, v in self._memory_incidents.items()
+                    if v.get("status") not in ("RESOLVED", "REVERTED")
+                }
+            else:
+                self._memory_incidents.clear()
+                self._memory_fps.clear()
+
+    def get_incident(self, incident_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Retrieves a single incident by its ID, checking Redis first, then in-memory fallback.
+        """
+        inc_key = f"{self.incident_prefix}{incident_id}"
+        with self._lock:
+            if redis_client and redis_client.client:
+                try:
+                    raw = redis_client.client.get(inc_key)
+                    if raw:
+                        return json.loads(raw)
+                except Exception as e:
+                    logger.debug(f"Redis get failed for incident {inc_key}: {e}")
+
+            if incident_id in self._memory_incidents:
+                return dict(self._memory_incidents[incident_id])
+        return None
+
+    def update_incident_status(
+        self,
+        incident_id: str,
+        status: str,
+        remediation_metadata: Optional[Dict[str, Any]] = None
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Updates the lifecycle status and remediation metadata of an incident.
+        """
+        inc_key = f"{self.incident_prefix}{incident_id}"
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        with self._lock:
+            incident = None
+            if redis_client and redis_client.client:
+                try:
+                    raw = redis_client.client.get(inc_key)
+                    if raw:
+                        incident = json.loads(raw)
+                except Exception as e:
+                    logger.debug(f"Redis get failed for incident {inc_key}: {e}")
+
+            if not incident:
+                incident = self._memory_incidents.get(incident_id)
+
+            if not incident:
+                return None
+
+            incident["status"] = status
+            incident["updated_at"] = now_iso
+            if status in ("RESOLVED", "REVERTED"):
+                incident["resolved_at"] = now_iso
+            if remediation_metadata:
+                incident["remediation"] = remediation_metadata
+
+            if redis_client and redis_client.client:
+                try:
+                    redis_client.client.set(inc_key, json.dumps(incident))
+                except Exception as e:
+                    logger.error(f"Failed to update incident status in Redis: {e}")
+
+            self._memory_incidents[incident_id] = incident
+            return dict(incident)
 
 alert_engine = AlertEngine()

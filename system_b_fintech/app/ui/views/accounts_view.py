@@ -27,6 +27,25 @@ class AccountsView(BaseView):
         self.controller = CustomerController()
         self.accounts_data = []
 
+        # Right-aligned header Refresh Button
+        self.btn_refresh = tk.Button(
+            self.header_actions,
+            text="🔄 Refresh",
+            command=self.load_accounts,
+            font=Theme.FONT_BODY_BOLD,
+            bg=Theme.BG_CARD,
+            fg=Theme.ACCENT_PRIMARY,
+            activebackground=Theme.BG_CARD_HOVER,
+            activeforeground=Theme.ACCENT_HOVER,
+            relief=tk.FLAT,
+            highlightthickness=1,
+            highlightbackground=Theme.BORDER_COLOR,
+            padx=14,
+            pady=4,
+            cursor="hand2"
+        )
+        self.btn_refresh.pack(side=tk.RIGHT, pady=(2, 0))
+
         self.build_ui()
         self.load_accounts()
 
